@@ -13,6 +13,16 @@ const C = {
     { goal: 500, bg: ['#0c0c26', '#26264f'], gnd: '#12122a', cloud: '#3c3c6e', dark: 1 },
     { goal: 600, bg: ['#fff', '#fff'], gnd: '#fff', cloud: '#fff', glitch: 1 }
   ]};
+// 스테이지별 패턴 풀과 패턴 사이 간격. 뒤로 갈수록 장애물 조합과 밀도가 증가한다.
+// 1~2단계는 기존 시간 간격을 유지하고, 3단계부터만 픽셀 간격으로 조금 더 촘촘하게 한다.
+const STAGE_BALANCE = [
+  { pool: [0, 1, 2, 3, 4], gapTime: [.9, .7] },
+  { pool: [0, 1, 2, 3, 4, 5, 6, 7], gapTime: [.8, .6] },
+  // 3단계부터는 연속 장애물 패턴(막대→점프 등)을 제외하고 회복 간격을 넉넉히 둔다.
+  { pool: [0, 1, 2, 3, 4, 5, 6, 7, 9, 10], gapPx: [220, 120], recoveryPx: 80 },
+  { pool: [0, 1, 2, 3, 4, 5, 6, 7, 9, 10], gapPx: [240, 130], recoveryPx: 100 },
+  { pool: [0, 1, 2, 3, 4, 5, 6, 7, 9, 10], gapPx: [260, 140], recoveryPx: 120 }
+];
 // ===== 교체용 에셋 경로 (파일이 없으면 자동으로 임시 그래픽/무음 처리) =====
 const A = {
   frames: 5,   // player_run.png 가로 프레임 수
@@ -32,24 +42,24 @@ const JMAX = calcJumpMax(), BT = [64, 0, JMAX - 2]; BT[1] = (BT[0] + BT[2]) / 2;
 BT.forEach((t, i) => OB['bird' + (i + 1)] = { w: 44, h: 28, hang: t - 28, c: ['#d04a4a', '#c04ab0', '#4a6ad0'][i] });
 // 장애물 패턴: t = 초 단위 간격(속도에 비례해 배치되어 항상 회피 가능), h = 지면 위 높이
 // 코인-코인-코인-상태이상 줄: 3스테이지부터는 alt(코인-상태이상-코인-코인)로 교체
-const ROW = [{ t: 0, k: 'coin', h: 20 }, { t: .12, k: 'coin', h: 20 }, { t: .24, k: 'coin', h: 20 }, { t: .4, k: 'poison', h: 20 }];
+const ROW = [{ t: 0, k: 'coin', h: 20, dx: 0 }, { t: .12, k: 'coin', h: 20, dx: 38 }, { t: .24, k: 'coin', h: 20, dx: 76 }, { t: .4, k: 'poison', h: 20, dx: 114 }];
 // alt는 간격을 px 고정(38px)으로 좁혀 상태이상 아이템 옆 코인을 먹기 어렵게 함 (속도가 빨라져도 좁게 유지)
 ROW.alt = [{ t: 0, k: 'coin', h: 20 }, { t: 0, k: 'poison', h: 20, dx: 38 }, { t: 0, k: 'coin', h: 20, dx: 76 }, { t: 0, k: 'coin', h: 20, dx: 114 }];
-const PCO = [{ t: 0, k: 'poison', h: 20 }, { t: -.1, k: 'coin', h: 85 }, { t: .1, k: 'coin', h: 85 }];
+const PCO = [{ t: 0, k: 'poison', h: 20 }, { t: -.1, k: 'coin', h: 85, dx: -40 }, { t: .1, k: 'coin', h: 85, dx: 40 }];
 PCO.alt = [{ t: 0, k: 'poison', h: 20 }, { t: 0, k: 'coin', h: 85, dx: -40 }, { t: 0, k: 'coin', h: 85, dx: 40 }];
 // bird2/bird3는 점프하면 맞는 새 → 앞뒤 장애물과 1초 이상 간격
 const P = [
   [{ t: 0, k: 'low' }],
   [{ t: 0, k: 'tall' }],
-  [{ t: 0, k: 'bar' }, { t: .05, k: 'coin', h: 15 }, { t: .17, k: 'coin', h: 15 }],
+  [{ t: 0, k: 'bar' }, { t: .05, k: 'coin', h: 15, dx: 24 }, { t: .17, k: 'coin', h: 15, dx: 68 }],
   [{ t: 0, k: 'bird1' }],
   ROW,
   [{ t: 0, k: 'bird2' }],
-  [{ t: -.12, k: 'coin', h: 70 }, { t: 0, k: 'low' }, { t: 0, k: 'coin', h: 105 }, { t: .12, k: 'coin', h: 70 }],
+  [{ t: -.12, k: 'coin', h: 70, dx: -44 }, { t: 0, k: 'low' }, { t: 0, k: 'coin', h: 105 }, { t: .12, k: 'coin', h: 70, dx: 44 }],
   PCO,
   [{ t: 0, k: 'low' }, { t: .15, k: 'low' }],
   [{ t: 0, k: 'bird1' }, { t: 0, k: 'coin', h: 115 }],
-  [{ t: 0, k: 'coin', h: BT[2] - 14, dx: -44 }, { t: 0, k: 'bird3' }, { t: 0, k: 'coin', h: BT[2] - 14, dx: 54 }], // 높은 새 양옆 코인(새와 같은 높이)
+  [{ t: 0, k: 'bird3' }, { t: 0, k: 'coin', h: BT[2] + 4, dx: 0 }], // 3단계부터 높은 보라색 새 바로 위에 코인
   [{ t: 0, k: 'low' }, { t: .9, k: 'bar' }],
   [{ t: 0, k: 'bar' }, { t: .9, k: 'low' }, { t: .9, k: 'coin', h: 110 }],
   [{ t: 0, k: 'bird1' }, { t: 1.1, k: 'low' }],
@@ -71,13 +81,21 @@ function applyMute() {
   document.getElementById('mBgm').textContent = (mute.bgm ? '🔇' : '🎵') + ' BGM';
   document.getElementById('mSfx').textContent = (mute.sfx ? '🔇' : '🔊') + ' 효과음';
 }
+function bgmRate(stage = S ? S.stage : 0) {
+  // 게임 속도와 분리한 BGM 배속: 1.0 → 1.2 → 1.4 → 1.8
+  return [1, 1.2, 1.4, 1.8][Math.min(stage, 3)];
+}
 function play(k) { const a = SN[k]; if (!a || a.bad || (!k.startsWith('bgm') && mute.sfx)) return; try {
-    if (k.startsWith('bgm')) { a.loop = true; a.volume = .4; a.play().catch(() => {}); }
+    if (k.startsWith('bgm')) { a.loop = true; a.volume = .4; a.playbackRate = bgmRate(); a.play().catch(() => {}); }
     else { a.currentTime = 0; a.play().catch(() => {}); }
   } catch (e) {}
 }
 function stopJingles() { ['over', 'clear'].forEach(k => { try { SN[k].pause(); SN[k].currentTime = 0; } catch (e) {} }); } // 재시작 시 게임오버/클리어 소리 정지
 function stopBgm() { ['bgm', 'bgm5'].forEach(k => { try { SN[k].pause(); SN[k].currentTime = 0; } catch (e) {} }); }
+function updateBgmRate() {
+  const k = S.stage >= 4 ? 'bgm5' : 'bgm';
+  if (SN[k]) SN[k].playbackRate = bgmRate(S.stage);
+}
 
 let best = { score: 0, dist: 0, stage: 1 };
 try { Object.assign(best, JSON.parse(localStorage.getItem('jupeol_best') || '{}')); } catch (e) {}
@@ -127,6 +145,10 @@ function newStage() {
   const g = C.STAGES[S.stage].goal, n = 1;
   S.th = []; for (let i = 0; i < n; i++) S.th.push(g * (.2 + .6 * Math.random()));
   S.th.sort((a, b) => a - b); S.sd = 0;
+  // 1개만 등장하는 회복 물약도 3단계부터는 높이와 가로 위치를 매번 다르게 한다.
+  S.potionSpot = S.stage >= 2
+    ? [{ h: 20, dx: 0 }, { h: 55, dx: 34 }, { h: 90, dx: 68 }, { h: 125, dx: 40 }][Math.floor(Math.random() * 4)]
+    : { h: 40, dx: 0 };
 }
 function mk(k, x, h) {
   const o = OB[k];
@@ -136,12 +158,27 @@ function mk(k, x, h) {
 function spawn() {
   const sp = S.speed * C.W / 800, bx = C.W + 100;
   let pat;
-  if (S.pend > 0) { S.pend--; pat = [{ t: 0, k: 'potion', h: 40 }]; }
-  else pat = P[Math.floor(Math.random() * Math.min(P.length, 5 + S.stage * 3))];
+  if (S.pend > 0) { S.pend--; pat = [{ t: 0, k: 'potion', h: S.potionSpot.h, dx: S.potionSpot.dx }]; }
+  else {
+    const b = STAGE_BALANCE[Math.min(S.stage, STAGE_BALANCE.length - 1)];
+    pat = P[b.pool[Math.floor(Math.random() * b.pool.length)]];
+  }
   if (S.stage >= 2 && pat.alt) pat = pat.alt;
   let len = 0;
-  for (const it of pat) { S.ents.push(mk(it.k, bx + it.t * sp + (it.dx || 0), it.h)); len = Math.max(len, it.t + Math.max(0, it.dx || 0) / sp); }
-  const gp = C.GAP[Math.min(S.stage, 4)]; S.next = (len + gp[0] + Math.random() * gp[1]) * sp;
+  for (const it of pat) {
+    const fixed = S.stage >= 1 && it.dx !== undefined;
+    const offset = fixed ? it.dx : it.t * sp;
+    S.ents.push(mk(it.k, bx + offset, it.h));
+    len = Math.max(len, fixed ? Math.max(0, it.dx) / sp : it.t);
+  }
+  const balance = STAGE_BALANCE[Math.min(S.stage, STAGE_BALANCE.length - 1)];
+  if (balance.gapPx) {
+    const needsRecovery = pat.some(it => ['bar', 'bird2', 'bird3', 'tall'].includes(it.k));
+    const recovery = needsRecovery ? balance.recoveryPx : 0;
+    S.next = len * sp + balance.gapPx[0] + Math.random() * balance.gapPx[1] + recovery;
+  } else {
+    S.next = (len + balance.gapTime[0] + Math.random() * balance.gapTime[1]) * sp;
+  }
 }
 function end(st) { S.st = st; S.endAt = performance.now(); stopBgm(); play(st === 'over' ? 'over' : 'clear'); /* 클리어 음악은 반복 없이 1번만 재생 */ saveBest(); showSave(true); }
 function hit(e) {
@@ -188,7 +225,7 @@ function update(dt) {
   // 스테이지 진행
   if (S.st === 'play') {
     const goal = C.STAGES[S.stage].goal;
-    if (S.stage < C.STAGES.length - 1) { if (S.sd >= goal) { S.stage++; newStage(); S.banner = 1.8; if (S.stage === 4 && !SN.bgm5.bad) { stopBgm(); play('bgm5'); } } /* 5스테이지: 전용 BGM */ }
+    if (S.stage < C.STAGES.length - 1) { if (S.sd >= goal) { S.stage++; newStage(); S.banner = 1.8; updateBgmRate(); if (S.stage === 4 && !SN.bgm5.bad) { stopBgm(); play('bgm5'); } } /* 5스테이지: 전용 BGM */ }
     else {  // 마지막 스테이지: 변기는 goal 지점에 놓이고, 거리상 도달하면 닿지 않아도 클리어
       const tx = 100 + (goal - S.sd) * C.PXM * C.W / 800;
       if (!S.toilet && tx <= C.W + 120) { S.ents = S.ents.filter(e => e.x <= tx); S.ents.push({ k: 'toilet', x: tx, y: C.G - 72, w: 60, h: 72 }); S.toilet = 1; }
