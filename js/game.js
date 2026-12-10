@@ -137,7 +137,7 @@ cv.addEventListener('pointerdown', e => {
 let S, pl;
 const score = () => Math.floor(S.dist) * C.PM + S.bonus;
 function reset() {
-  S = { st: 'ready', dist: 0, sd: 0, stage: 0, bonus: 0, status: 0, speed: C.V0, ents: [], pops: [], next: 400, pend: 0, th: [], banner: 0, flash: 0, off: 0, t: 0, endAt: 0, obstacleWindow: [] };
+  S = { st: 'ready', dist: 0, sd: 0, stage: 0, bonus: 0, status: 0, speed: C.V0, ents: [], pops: [], next: 400, pend: 0, th: [], banner: 0, flash: 0, off: 0, t: 0, endAt: 0, hazardStreak: 0 };
   pl = { y: C.G, vy: 0, hold: 0, ground: true, duck: false };
   showSave(false); stopJingles(); newStage();
 }
@@ -145,7 +145,7 @@ function newStage() {
   const g = C.STAGES[S.stage].goal, n = S.stage >= 2 ? 5 : 1;
   S.th = []; for (let i = 0; i < n; i++) S.th.push(g * (.2 + .6 * Math.random()));
   S.th.sort((a, b) => a - b); S.sd = 0;
-  S.obstacleWindow = [];
+  S.hazardStreak = 0;
   // 3단계부터는 스테이지당 5개. 각 물약의 높이와 가로 위치를 따로 정한다.
   const spots = [{ h: 20, dx: 0 }, { h: 55, dx: 34 }, { h: 90, dx: 68 }, { h: 125, dx: 40 }];
   S.potionSpots = Array.from({ length: n }, () => S.stage >= 2 ? spots[Math.floor(Math.random() * spots.length)] : { h: 40, dx: 0 });
@@ -157,22 +157,8 @@ function mk(k, x, h) {
 }
 // 장애물, 새, 상태이상 아이템은 모두 연속 배치 제한에 포함한다. 회복 물약과 코인은 제외한다.
 const isHazard = k => !!OB[k] || k === 'poison';
-function obstacleDistances(pat, sp) {
-  const pxPerMeter = C.PXM * C.W / 800;
-  return pat.filter(it => isHazard(it.k)).map(it => {
-    const fixed = S.stage >= 1 && it.dx !== undefined;
-    const offset = fixed ? it.dx : it.t * sp;
-    return S.dist + offset / pxPerMeter;
-  });
-}
-function hasFourWithin40m(distances) {
-  const all = S.obstacleWindow.concat(distances).sort((a, b) => a - b);
-  for (let i = 0; i + 3 < all.length; i++) if (all[i + 3] - all[i] <= 40) return true;
-  return false;
-}
 function spawn() {
   const sp = S.speed * C.W / 800, bx = C.W + 100;
-  S.obstacleWindow = S.obstacleWindow.filter(d => d >= S.dist - 40);
   let pat;
   if (S.pend > 0) {
     S.pend--;
@@ -185,11 +171,12 @@ function spawn() {
     for (let tries = 0; tries < pool.length; tries++) {
       const candidate = P[pool[Math.floor(Math.random() * pool.length)]];
       const resolved = S.stage >= 2 && candidate.alt ? candidate.alt : candidate;
-      if (S.stage < 2 || !hasFourWithin40m(obstacleDistances(resolved, sp))) { pat = resolved; break; }
+      const count = resolved.filter(it => isHazard(it.k)).length;
+      if (S.stage < 2 || S.hazardStreak + count <= 3) { pat = resolved; break; }
     }
     if (!pat) {
       const safe = pool.filter(i => P[i].every(it => !isHazard(it.k)));
-      pat = P[safe.length ? safe[Math.floor(Math.random() * safe.length)] : pool[0]];
+      pat = safe.length ? P[safe[Math.floor(Math.random() * safe.length)]] : [{ t: 0, k: 'coin', h: 20 }];
     }
   }
   if (S.stage >= 2 && pat.alt) pat = pat.alt;
@@ -208,7 +195,8 @@ function spawn() {
   } else {
     S.next = (len + balance.gapTime[0] + Math.random() * balance.gapTime[1]) * sp;
   }
-  S.obstacleWindow.push(...obstacleDistances(pat, sp));
+  const hazardCount = pat.filter(it => isHazard(it.k)).length;
+  S.hazardStreak = hazardCount ? S.hazardStreak + hazardCount : 0;
 }
 function end(st) { S.st = st; S.endAt = performance.now(); stopBgm(); play(st === 'over' ? 'over' : 'clear'); /* 클리어 음악은 반복 없이 1번만 재생 */ saveBest(); showSave(true); }
 function hit(e) {
