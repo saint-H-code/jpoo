@@ -276,7 +276,7 @@ function draw() {
   ctx.font = 'bold 16px sans-serif'; ctx.fillStyle = tc; ctx.textAlign = 'left';
   ctx.fillText('점수 ' + score() + '   누적 ' + Math.floor(S.dist) + 'm', 14, 26);
   ctx.fillText('STAGE ' + (S.stage + 1) + '   ' + Math.min(Math.floor(S.sd), st.goal) + ' / ' + st.goal + 'm', 14, 48);
-  ctx.textAlign = 'right'; ctx.fillText('상태이상 ' + S.status + ' / ' + C.MAXST, C.W - 14, 26);
+  ctx.textAlign = 'right'; ctx.fillText('뭉티기 ' + S.status + ' / ' + C.MAXST, C.W - 14, 26);
   if (S.banner > 0) { ctx.textAlign = 'center'; ctx.font = 'bold 36px sans-serif'; ctx.fillText('STAGE ' + S.stage + ' CLEAR → STAGE ' + (S.stage + 1), C.W / 2, 120); }
   if (S.st !== 'play') {
     ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(0, 0, C.W, C.H);
