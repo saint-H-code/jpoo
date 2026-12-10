@@ -137,31 +137,60 @@ cv.addEventListener('pointerdown', e => {
 let S, pl;
 const score = () => Math.floor(S.dist) * C.PM + S.bonus;
 function reset() {
-  S = { st: 'ready', dist: 0, sd: 0, stage: 0, bonus: 0, status: 0, speed: C.V0, ents: [], pops: [], next: 400, pend: 0, th: [], banner: 0, flash: 0, off: 0, t: 0, endAt: 0 };
+  S = { st: 'ready', dist: 0, sd: 0, stage: 0, bonus: 0, status: 0, speed: C.V0, ents: [], pops: [], next: 400, pend: 0, th: [], banner: 0, flash: 0, off: 0, t: 0, endAt: 0, obstacleWindow: [] };
   pl = { y: C.G, vy: 0, hold: 0, ground: true, duck: false };
   showSave(false); stopJingles(); newStage();
 }
 function newStage() {
-  const g = C.STAGES[S.stage].goal, n = 1;
+  const g = C.STAGES[S.stage].goal, n = S.stage >= 2 ? 5 : 1;
   S.th = []; for (let i = 0; i < n; i++) S.th.push(g * (.2 + .6 * Math.random()));
   S.th.sort((a, b) => a - b); S.sd = 0;
-  // 1개만 등장하는 회복 물약도 3단계부터는 높이와 가로 위치를 매번 다르게 한다.
-  S.potionSpot = S.stage >= 2
-    ? [{ h: 20, dx: 0 }, { h: 55, dx: 34 }, { h: 90, dx: 68 }, { h: 125, dx: 40 }][Math.floor(Math.random() * 4)]
-    : { h: 40, dx: 0 };
+  S.obstacleWindow = [];
+  // 3단계부터는 스테이지당 5개. 각 물약의 높이와 가로 위치를 따로 정한다.
+  const spots = [{ h: 20, dx: 0 }, { h: 55, dx: 34 }, { h: 90, dx: 68 }, { h: 125, dx: 40 }];
+  S.potionSpots = Array.from({ length: n }, () => S.stage >= 2 ? spots[Math.floor(Math.random() * spots.length)] : { h: 40, dx: 0 });
 }
 function mk(k, x, h) {
   const o = OB[k];
   if (o) return { k, x, y: C.G - (o.hang || 0) - o.h, w: o.w, h: o.h, c: o.c };
   return { k, x, y: C.G - h - 17, w: 34, h: 34 };
 }
+// 장애물, 새, 상태이상 아이템은 모두 연속 배치 제한에 포함한다. 회복 물약과 코인은 제외한다.
+const isHazard = k => !!OB[k] || k === 'poison';
+function obstacleDistances(pat, sp) {
+  const pxPerMeter = C.PXM * C.W / 800;
+  return pat.filter(it => isHazard(it.k)).map(it => {
+    const fixed = S.stage >= 1 && it.dx !== undefined;
+    const offset = fixed ? it.dx : it.t * sp;
+    return S.dist + offset / pxPerMeter;
+  });
+}
+function hasFourWithin40m(distances) {
+  const all = S.obstacleWindow.concat(distances).sort((a, b) => a - b);
+  for (let i = 0; i + 3 < all.length; i++) if (all[i + 3] - all[i] <= 40) return true;
+  return false;
+}
 function spawn() {
   const sp = S.speed * C.W / 800, bx = C.W + 100;
+  S.obstacleWindow = S.obstacleWindow.filter(d => d >= S.dist - 40);
   let pat;
-  if (S.pend > 0) { S.pend--; pat = [{ t: 0, k: 'potion', h: S.potionSpot.h, dx: S.potionSpot.dx }]; }
+  if (S.pend > 0) {
+    S.pend--;
+    const spot = S.potionSpots.shift() || { h: 40, dx: 0 };
+    pat = [{ t: 0, k: 'potion', h: spot.h, dx: spot.dx }];
+  }
   else {
     const b = STAGE_BALANCE[Math.min(S.stage, STAGE_BALANCE.length - 1)];
-    pat = P[b.pool[Math.floor(Math.random() * b.pool.length)]];
+    const pool = b.pool;
+    for (let tries = 0; tries < pool.length; tries++) {
+      const candidate = P[pool[Math.floor(Math.random() * pool.length)]];
+      const resolved = S.stage >= 2 && candidate.alt ? candidate.alt : candidate;
+      if (S.stage < 2 || !hasFourWithin40m(obstacleDistances(resolved, sp))) { pat = resolved; break; }
+    }
+    if (!pat) {
+      const safe = pool.filter(i => P[i].every(it => !isHazard(it.k)));
+      pat = P[safe.length ? safe[Math.floor(Math.random() * safe.length)] : pool[0]];
+    }
   }
   if (S.stage >= 2 && pat.alt) pat = pat.alt;
   let len = 0;
@@ -179,6 +208,7 @@ function spawn() {
   } else {
     S.next = (len + balance.gapTime[0] + Math.random() * balance.gapTime[1]) * sp;
   }
+  S.obstacleWindow.push(...obstacleDistances(pat, sp));
 }
 function end(st) { S.st = st; S.endAt = performance.now(); stopBgm(); play(st === 'over' ? 'over' : 'clear'); /* 클리어 음악은 반복 없이 1번만 재생 */ saveBest(); showSave(true); }
 function hit(e) {
@@ -320,7 +350,7 @@ function draw() {
     ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
     const L = S.st === 'ready'
       ? ['주펄의 똥참똥참', 'PC: ↑ / Space / 클릭 = 점프, ↓ = 숙이기', '모바일: 오른쪽 터치 = 점프', '모바일: 왼쪽 터치 = 숙이기', '아무 입력으로 시작']
-      : [S.st === 'clear' ? '🎉 CLEAR! 🎉' : 'GAME OVER', ...(S.st === 'clear' ? ['축하합니다! 무사히 변기에 도착했어요! 🚽'] : []), '점수 ' + score() + '   거리 ' + Math.floor(S.dist) + 'm   스테이지 ' + (S.stage + 1),
+      : [S.st === 'clear' ? '🎉 CLEAR! 🎉' : 'GAME OVER', ...(S.st === 'clear' ? ['축하합니다! 무사히 변기에 도착했어요! 🚽'] : []), ...(S.st === 'over' && S.stage >= 2 ? ['짧은 점프를 잘 활용해 보세요!'] : []), '점수 ' + score() + '   거리 ' + Math.floor(S.dist) + 'm   스테이지 ' + (S.stage + 1),
          '최고 기록: ' + best.score + '점 / ' + best.dist + 'm / STAGE ' + best.stage, '아무 입력으로 재시작'];
     L.forEach((t, i) => { ctx.font = (i === 0 ? 'bold 40px' : '18px') + ' sans-serif'; ctx.fillText(t, C.W / 2, (C.W > C.H ? 140 : C.H * .3) + i * 38); });
   }
